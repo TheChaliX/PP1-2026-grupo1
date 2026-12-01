@@ -93,9 +93,9 @@ Base: `http://localhost:8080/api`. Todas las respuestas son JSON. Los errores de
 | GET | `/reservas/usuario/{usuarioId}` | — | `200` lista de Reserva | — |
 | GET | `/reservas/anfitrion/{anfitrionId}` | — | `200` lista de Reserva | — |
 | GET | `/reservas/hospedaje/{hospedajeId}/ocupacion` | — | `200` lista de `{ fechaCheckIn, fechaCheckOut, tipo: "reserva" \| "bloqueo" }` | — |
-| PUT | `/reservas/{id}/fechas` | `{ usuarioId, fechaCheckIn, fechaCheckOut, motivo }` | `200` Reserva (importe recalculado) | `400` fechas o sin motivo, `403` no es tuya, `409` ocupado o fuera de plazo |
-| POST | `/reservas/{id}/cancelar` | `{ usuarioId, motivo }` | `200` Reserva | `403` no es tuya, `409` ya cancelada o fuera de plazo |
-| POST | `/reservas/{id}/cancelar-anfitrion` | `{ anfitrionId, motivo }` | `200` Reserva | `400` sin motivo, `403` no es de tus alojamientos, `409` ya cancelada o fuera de plazo |
+| PUT | `/reservas/{id}/fechas` | `{ usuarioId, fechaCheckIn, fechaCheckOut, motivo }` | `200` Reserva (importe recalculado) | `400` fechas o sin motivo, `403` no es tuya, `404`, `409` ocupado o fuera de plazo |
+| POST | `/reservas/{id}/cancelar` | `{ usuarioId, motivo }` | `200` Reserva | `403` no es tuya, `404`, `409` ya cancelada o fuera de plazo |
+| POST | `/reservas/{id}/cancelar-anfitrion` | `{ anfitrionId, motivo }` | `200` Reserva | `400` sin motivo, `403` no es de tus alojamientos, `404`, `409` ya cancelada o fuera de plazo |
 
 **Reserva:** `{ id, hospedajeId, hospedaje, ciudad, imagen, fechaCheckIn, fechaCheckOut, noches, huespedes, adultos, ninos, bebes, mascotas, importeTotal, estado: "CONFIRMADA" | "CANCELADA", fechaCreacion, huesped, motivoCancelacion, canceladaPor: "HUESPED" | "ANFITRION" | null, motivoCambioFechas }`
 
@@ -208,6 +208,7 @@ El modelo de la materia dice que en la exposición tenemos que poder responder e
 | Filtros del catálogo en el backend | Destino, precio, extras y fechas viajan a `GET /api/hospedajes` y se resuelven en una sola consulta con una *Specification* de Spring Data (`HospedajeSpecs`): cada filtro que llega suma una condición al `WHERE`. Antes, ciudad, precio y extras se filtraban en el navegador y la búsqueda por fechas hacía dos consultas por cada alojamiento. El destino busca en la ciudad y en el nombre sin importar mayúsculas ni tildes. Cada búsqueda queda en la consola del backend. Ahora la casita de "cargando" y el botón bloqueado funcionan con cualquier filtro. Tres tests nuevos de validación en `HospedajeServiceTest`. |
 | Más tests | Tres clases nuevas: `AutenticacionServiceTest` (registro con hash y correo de confirmación, correo repetido, login con contraseña incorrecta o sin confirmar, link de confirmación vencido, recuperar sin revelar cuentas), `UsuarioServiceTest` (perfil y cambiar de modo) y `BloqueoServiceTest` (bloquear libres, no encima de una reserva, no días pasados, solo su anfitrión). En total, 30 tests, todos sin base de datos (Mockito). |
 | Número rojo en Reservas recibidas | El anfitrión ve en la barra cuántas reservas confirmadas le entraron desde la última vez que abrió "Reservas recibidas". Usa el endpoint que ya existía (`GET /api/reservas/anfitrion/{id}`) y guarda en el navegador el id de la última reserva que vio; al abrir la pantalla, el número desaparece. |
+| Verificación de los endpoints | Se probó cada endpoint del contrato contra el backend corriendo (59 pedidos: lecturas, filtros y todos los casos de error, sin escribir en la base). Todos respondieron el código esperado. Se corrigió que tres tipos de error (un parámetro con tipo equivocado como `/api/hospedajes/abc`, un JSON mal armado y una ruta inexistente) respondían el error por defecto de Spring en vez de `{ mensaje }`: ahora los maneja `ManejadorErrores`. Se sumó el `404` que faltaba en el contrato de cambiar fechas y cancelar. |
 
 ## Guion de la demo
 

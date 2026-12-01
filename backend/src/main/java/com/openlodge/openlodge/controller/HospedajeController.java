@@ -55,7 +55,7 @@ public class HospedajeController {
     public HospedajeDto obtener(@PathVariable Long id) {
         return service.buscarPorId(id)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Hospedaje no encontrado"));
+                        HttpStatus.NOT_FOUND, "Alojamiento no encontrado"));
     }
 
     @PostMapping
