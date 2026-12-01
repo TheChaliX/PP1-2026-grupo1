@@ -12,6 +12,15 @@ const inputTexto       = document.getElementById("filtro-texto");
 let reservasRecibidas = [];
 
 // utilidades
+// la fecha de dentro de n dias, en formato AAAA-MM-DD
+function fechaEnDias(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const mes = String(d.getMonth() + 1).padStart(2, "0");
+  const dia = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
 function hoyISO() {
   const d = new Date();
   const mes = String(d.getMonth() + 1).padStart(2, "0");
@@ -71,8 +80,10 @@ function adaptarReserva(r) {
     motivo:      r.motivoCancelacion,
     canceladaPor: r.canceladaPor,
     motivoCambio: r.motivoCambioFechas,
-    // se puede cancelar hasta el dia antes
-    puedeCancelar: !cancelada && r.fechaCheckIn > hoyISO()
+    // se puede cambiar o cancelar hasta 48 horas (2 dias) antes de la entrada, igual que en el backend
+    puedeCancelar: !cancelada && r.fechaCheckIn >= fechaEnDias(2),
+    // confirmada, todavia no empezo, pero faltan menos de 48 horas
+    menosDe48hs:   !cancelada && r.fechaCheckIn > hoyISO() && r.fechaCheckIn < fechaEnDias(2)
   };
 }
 
@@ -96,6 +107,7 @@ function crearTarjetaRecibida(r) {
         <div class="acciones-recibida">
           <span class="badge-estado ${r.estado}">${r.estadoTexto}</span>
           ${r.puedeCancelar ? `<button class="btn-rechazar btn-accion btn-abrir-cancelacion" data-id="${r.id}"><i class="bi bi-x-circle"></i> Cancelar reserva</button>` : ""}
+          ${r.menosDe48hs ? `<p class="aviso-48hs"><i class="bi bi-info-circle"></i> Faltan menos de 48 horas para la llegada: ya no se puede cancelar.</p>` : ""}
         </div>
         ${r.puedeCancelar ? `
         <form class="form-cancelacion" data-id="${r.id}" hidden>

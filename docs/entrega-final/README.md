@@ -93,9 +93,9 @@ Base: `http://localhost:8080/api`. Todas las respuestas son JSON. Los errores de
 | GET | `/reservas/usuario/{usuarioId}` | — | `200` lista de Reserva | — |
 | GET | `/reservas/anfitrion/{anfitrionId}` | — | `200` lista de Reserva | — |
 | GET | `/reservas/hospedaje/{hospedajeId}/ocupacion` | — | `200` lista de `{ fechaCheckIn, fechaCheckOut, tipo: "reserva" \| "bloqueo" }` | — |
-| PUT | `/reservas/{id}/fechas` | `{ usuarioId, fechaCheckIn, fechaCheckOut, motivo }` | `200` Reserva (importe recalculado) | `400` fechas o sin motivo, `403` no es tuya, `404`, `409` ocupado o fuera de plazo |
-| POST | `/reservas/{id}/cancelar` | `{ usuarioId, motivo }` | `200` Reserva | `403` no es tuya, `404`, `409` ya cancelada o fuera de plazo |
-| POST | `/reservas/{id}/cancelar-anfitrion` | `{ anfitrionId, motivo }` | `200` Reserva | `400` sin motivo, `403` no es de tus alojamientos, `404`, `409` ya cancelada o fuera de plazo |
+| PUT | `/reservas/{id}/fechas` | `{ usuarioId, fechaCheckIn, fechaCheckOut, motivo }` | `200` Reserva (importe recalculado) | `400` fechas o sin motivo, `403` no es tuya, `404`, `409` ocupado o a menos de 48 hs de la llegada |
+| POST | `/reservas/{id}/cancelar` | `{ usuarioId, motivo }` | `200` Reserva | `403` no es tuya, `404`, `409` ya cancelada o a menos de 48 hs de la llegada |
+| POST | `/reservas/{id}/cancelar-anfitrion` | `{ anfitrionId, motivo }` | `200` Reserva | `400` sin motivo, `403` no es de tus alojamientos, `404`, `409` ya cancelada o a menos de 48 hs de la llegada |
 
 **Reserva:** `{ id, hospedajeId, hospedaje, ciudad, imagen, fechaCheckIn, fechaCheckOut, noches, huespedes, adultos, ninos, bebes, mascotas, importeTotal, estado: "CONFIRMADA" | "CANCELADA", fechaCreacion, huesped, motivoCancelacion, canceladaPor: "HUESPED" | "ANFITRION" | null, motivoCambioFechas }`
 
@@ -111,6 +111,7 @@ Base: `http://localhost:8080/api`. Todas las respuestas son JSON. Los errores de
 - No se puede reservar un alojamiento pausado. Las variantes están probadas en `backend/src/test/.../service/ReservaServiceTest.java` (JUnit + Mockito, sin base de datos).
 - Importe total = precio por noche × noches.
 - La reserva es inmediata: si las fechas están libres, queda confirmada sin que el anfitrión la acepte. El anfitrión controla su disponibilidad bloqueando fechas, y puede cancelar una reserva con un motivo. El cambio de fechas del huésped funciona igual: si las fechas nuevas están libres, se aplica al momento, con un motivo obligatorio que ve el anfitrión.
+- **Cancelar o cambiar las fechas se puede hasta 48 horas antes de la llegada** (2 días antes de la fecha de entrada), tanto para el huésped como para el anfitrión. Después, el backend responde `409` y la pantalla ya no muestra los botones, sino un aviso. Está probado en `ReservaServiceTest`.
 
 ## Modelo de datos
 
@@ -209,6 +210,21 @@ El modelo de la materia dice que en la exposición tenemos que poder responder e
 | Más tests | Tres clases nuevas: `AutenticacionServiceTest` (registro con hash y correo de confirmación, correo repetido, login con contraseña incorrecta o sin confirmar, link de confirmación vencido, recuperar sin revelar cuentas), `UsuarioServiceTest` (perfil y cambiar de modo) y `BloqueoServiceTest` (bloquear libres, no encima de una reserva, no días pasados, solo su anfitrión). En total, 30 tests, todos sin base de datos (Mockito). |
 | Número rojo en Reservas recibidas | El anfitrión ve en la barra cuántas reservas confirmadas le entraron desde la última vez que abrió "Reservas recibidas". Usa el endpoint que ya existía (`GET /api/reservas/anfitrion/{id}`) y guarda en el navegador el id de la última reserva que vio; al abrir la pantalla, el número desaparece. |
 | Verificación de los endpoints | Se probó cada endpoint del contrato contra el backend corriendo (59 pedidos: lecturas, filtros y todos los casos de error, sin escribir en la base). Todos respondieron el código esperado. Se corrigió que tres tipos de error (un parámetro con tipo equivocado como `/api/hospedajes/abc`, un JSON mal armado y una ruta inexistente) respondían el error por defecto de Spring en vez de `{ mensaje }`: ahora los maneja `ManejadorErrores`. Se sumó el `404` que faltaba en el contrato de cambiar fechas y cancelar. |
+| Reserva nueva primero | "Mis reservas" y "Reservas recibidas" se ordenaban por fecha de entrada, y una reserva recién hecha podía quedar abajo de otras. Ahora se ordenan de la más nueva a la más vieja (`…OrderByIdDesc`). |
+| Cancelar con 48 horas de anticipación | Antes se podía cancelar o cambiar las fechas hasta el día anterior a la llegada. Ahora, hasta 48 horas antes (`ReservaService.validarAnticipacion`, la misma regla para el huésped y el anfitrión). Si faltan menos, la pantalla muestra un aviso en vez de los botones. Dos tests nuevos en `ReservaServiceTest`. |
+
+## Mejoras futuras: sesión con tokens (JWT)
+
+**Cómo es hoy.** Las contraseñas se guardan con hash (BCrypt) y nunca se devuelven ni se guardan en claro. Al iniciar sesión, el frontend guarda los datos del usuario en `sessionStorage` y en cada pedido le manda al backend el `usuarioId` o `anfitrionId`. El backend controla que ese usuario exista y que sea dueño de lo que toca, pero confía en el id que le llega: alguien que modifique el pedido a mano podría hacerse pasar por otro usuario.
+
+**Cómo sería con JWT.**
+
+1. En el login, si el usuario y la contraseña son correctos, el backend arma un token firmado con una clave secreta que solo conoce él. Adentro van el id del usuario, el rol y la fecha de vencimiento.
+2. El frontend guarda ese token y lo manda en cada pedido, en el header `Authorization: Bearer <token>`.
+3. Un filtro del backend revisa la firma y el vencimiento antes de llegar al controller. Si el token falta, está vencido o fue modificado, responde `401`.
+4. Los endpoints sacan el usuario del token y dejan de recibir `usuarioId` por parámetro o en el cuerpo. Así nadie puede cambiar un id para actuar como otro.
+
+**Qué habría que tocar.** Una dependencia nueva para firmar tokens, el login, un filtro, todos los endpoints que hoy reciben el id del usuario, CORS (para permitir el header `Authorization`), cada `fetch` del frontend y los tests. Se dejó como mejora para después de esta entrega porque cambia cómo se identifica el usuario en todo el sistema.
 
 ## Guion de la demo
 

@@ -3,6 +3,7 @@ package com.openlodge.openlodge.service;
 import com.openlodge.openlodge.dto.CrearReservaRequest;
 import com.openlodge.openlodge.dto.ReservaDto;
 import com.openlodge.openlodge.model.Ciudad;
+import com.openlodge.openlodge.model.EstadoReserva;
 import com.openlodge.openlodge.model.Hospedaje;
 import com.openlodge.openlodge.model.Reserva;
 import com.openlodge.openlodge.model.Servicio;
@@ -139,5 +140,44 @@ class ReservaServiceTest {
         assertEquals(1, creada.ninos());
         assertEquals(1, creada.bebes());
         assertEquals(2, creada.mascotas());
+    }
+
+    // ---- cancelar o cambiar fechas: hasta 48 horas antes de la llegada ----
+
+    private Reserva reservaQueEntraEn(int dias) {
+        Reserva r = new Reserva();
+        r.setId(20L);
+        r.setUsuario(usuarioRepository.findById(1L).orElseThrow());
+        r.setHospedaje(hospedajeRepository.findById(5L).orElseThrow());
+        r.setFechaCheckIn(LocalDate.now().plusDays(dias));
+        r.setFechaCheckOut(LocalDate.now().plusDays(dias + 2));
+        r.setCantAdultos(2);
+        r.setCantNinos(0);
+        r.setCantBebes(0);
+        r.setCantMascotas(0);
+        r.setImporteTotal(new BigDecimal("20000"));
+        r.setEstado(EstadoReserva.CONFIRMADA);
+        when(reservaRepository.findById(20L)).thenReturn(Optional.of(r));
+        return r;
+    }
+
+    @Test
+    void noDejaCancelarConMenosDe48HorasDeAnticipacion() {
+        Reserva reserva = reservaQueEntraEn(1);   // entra mañana
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.cancelar(20L, 1L, "Cambio de planes"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals(EstadoReserva.CONFIRMADA, reserva.getEstado());
+    }
+
+    @Test
+    void dejaCancelarJustoA48HorasDeLaLlegada() {
+        Reserva reserva = reservaQueEntraEn(2);   // entra pasado mañana
+
+        service.cancelar(20L, 1L, "Cambio de planes");
+
+        assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
     }
 }
