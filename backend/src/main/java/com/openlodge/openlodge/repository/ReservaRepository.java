@@ -12,10 +12,10 @@ import java.util.List;
 public interface ReservaRepository extends JpaRepository<Reserva, Long> {
 
     // Historial del huésped (CU009)
-    List<Reserva> findByUsuarioIdOrderByFechaCheckInDesc(Long usuarioId);
+    List<Reserva> findByUsuarioIdOrderByIdDesc(Long usuarioId);
 
     // reservas recibidas del anfitrion
-    List<Reserva> findByHospedajeAnfitrionIdOrderByFechaCheckInDesc(Long anfitrionId);
+    List<Reserva> findByHospedajeAnfitrionIdOrderByIdDesc(Long anfitrionId);
 
     // para ver si se puede eliminar el alojamiento
     boolean existsByHospedajeIdAndEstadoAndFechaCheckOutAfter(Long hospedajeId, EstadoReserva estado, LocalDate fecha);

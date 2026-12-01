@@ -128,12 +128,20 @@ public class ReservaService {
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La reserva ya está cancelada");
         }
-        // hasta el dia antes de entrar
-        if (!reserva.getFechaCheckIn().isAfter(LocalDate.now(ZONA))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ya no se puede modificar: la estadía comenzó o terminó");
-        }
+        validarAnticipacion(reserva);
         return reserva;
+    }
+
+    // Se puede cancelar o cambiar las fechas hasta 48 horas (2 dias) antes de la entrada.
+    // Ej: si la entrada es el viernes, el ultimo dia para hacerlo es el miercoles.
+    private static final int DIAS_ANTICIPACION = 2;
+
+    private void validarAnticipacion(Reserva reserva) {
+        LocalDate limite = LocalDate.now(ZONA).plusDays(DIAS_ANTICIPACION);
+        if (reserva.getFechaCheckIn().isBefore(limite)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Solo se puede cancelar o cambiar las fechas hasta 48 horas antes de la llegada");
+        }
     }
 
     @Transactional
@@ -159,14 +167,14 @@ public class ReservaService {
 
     @Transactional(readOnly = true)
     public List<ReservaDto> listarPorUsuario(Long usuarioId) {
-        return reservaRepository.findByUsuarioIdOrderByFechaCheckInDesc(usuarioId).stream()
+        return reservaRepository.findByUsuarioIdOrderByIdDesc(usuarioId).stream()
                 .map(ReservaDto::desde)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ReservaDto> listarPorAnfitrion(Long anfitrionId) {
-        return reservaRepository.findByHospedajeAnfitrionIdOrderByFechaCheckInDesc(anfitrionId).stream()
+        return reservaRepository.findByHospedajeAnfitrionIdOrderByIdDesc(anfitrionId).stream()
                 .map(ReservaDto::desde)
                 .toList();
     }
@@ -207,10 +215,7 @@ public class ReservaService {
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La reserva ya está cancelada");
         }
-        if (!reserva.getFechaCheckIn().isAfter(LocalDate.now(ZONA))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ya no se puede cancelar: la estadía comenzó o terminó");
-        }
+        validarAnticipacion(reserva);
         reserva.setEstado(EstadoReserva.CANCELADA);
         reserva.setMotivoCancelacion(motivo.trim());
         reserva.setCanceladaPor("ANFITRION");

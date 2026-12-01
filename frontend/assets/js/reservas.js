@@ -9,6 +9,15 @@ let filtroActual  = "todas";
 let usuarioActual = null;
 
 // utilidades
+// la fecha de dentro de n dias, en formato AAAA-MM-DD
+function fechaEnDias(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const mes = String(d.getMonth() + 1).padStart(2, "0");
+  const dia = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
 function hoyISO() {
   const d = new Date();
   const mes = String(d.getMonth() + 1).padStart(2, "0");
@@ -67,8 +76,10 @@ function adaptarReserva(r) {
     estadoTexto:   cancelada ? "Cancelada" : (pasada ? "Finalizada" : (enCurso ? "En curso" : "Confirmada")),
     badge:         cancelada ? "cancelado" : (pasada ? "finalizado" : (enCurso ? "en-curso" : "confirmado")),
     pasada,
-    // se puede cambiar o cancelar hasta el dia antes
-    puedeCancelar: !cancelada && r.fechaCheckIn > hoyISO()
+    // se puede cambiar o cancelar hasta 48 horas (2 dias) antes de la entrada, igual que en el backend
+    puedeCancelar: !cancelada && r.fechaCheckIn >= fechaEnDias(2),
+    // confirmada, todavia no empezo, pero faltan menos de 48 horas
+    menosDe48hs:   !cancelada && r.fechaCheckIn > hoyISO() && r.fechaCheckIn < fechaEnDias(2)
   };
 }
 
@@ -81,7 +92,9 @@ function crearTarjetaReserva(reserva) {
   const botonesModificar = reserva.puedeCancelar
     ? `<button class="btn-secundario btn-accion btn-abrir-panel" data-panel="fechas" data-id="${reserva.id}"><i class="bi bi-calendar-range"></i> Cambiar fechas</button>
        <button class="btn-cancelar-reserva btn-accion btn-abrir-panel" data-panel="cancelar" data-id="${reserva.id}"><i class="bi bi-x-circle"></i> Cancelar</button>`
-    : "";
+    : (reserva.menosDe48hs
+        ? `<p class="aviso-48hs"><i class="bi bi-info-circle"></i> Faltan menos de 48 hs: ya no se puede cambiar ni cancelar.</p>`
+        : "");
 
   // las que no tienen canceladaPor son viejas, eran del anfitrion
   const textoMotivo = reserva.canceladaPor === "HUESPED"
